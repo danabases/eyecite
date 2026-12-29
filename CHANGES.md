@@ -43,6 +43,8 @@ Fixes:
   belongs to, and is no longer dropped when the parenthetical's citation
   can't be resolved. Prose asides like `(according to X)` and an `Id.` that
   is itself inside a parenthetical behave as before. #348
+- Add missing stop word "compare". #321
+- Identify boundary when reaching second citation parenthetical year. #321
 
 ## Current
 
