@@ -19,6 +19,9 @@ Changes:
   already did for other citations.
 
 Fixes:
+- Full case citations no longer take the court or year of a neighboring
+  citation or sentence. Years in brackets stop at the first bracket, and a
+  court and year without a space between them, like `(D.S.C.1974)`, are read.
 - `Id.` citations also skip citations inside parentheticals that open with an
   ordinal or adverb, like `(first quoting ...)`.
 - `Id.` citations with a star page (`Id. at *3`) or a paragraph (`Id. ¶ 25`)

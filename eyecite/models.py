@@ -517,15 +517,22 @@ class FullCaseCitation(CaseCitation, FullCitation):
 
         Returns: None
         """
-        if self.full_span_start == preceding.full_span_start:
+        # Without a case name, neither citation has a full_span_start, and
+        # nothing shows that they are parallel.
+        if (
+            self.full_span_start is not None
+            and self.full_span_start == preceding.full_span_start
+        ):
             # if parallel get plaintiff/defendant data from
             # the earlier citation, since it won't be on the
             # parallel one.
             self.metadata.defendant = preceding.metadata.defendant
             self.metadata.plaintiff = preceding.metadata.plaintiff
-            # California style may have a year prior to citation; merge as well
-            self.metadata.year = preceding.metadata.year
-            self.year = preceding.year
+            # California style may have a year prior to citation; merge as
+            # well, unless this citation has its own year
+            if self.metadata.year is None:
+                self.metadata.year = preceding.metadata.year
+                self.year = preceding.year
 
     @dataclass(eq=True, unsafe_hash=True)
     class Metadata(CaseCitation.Metadata):

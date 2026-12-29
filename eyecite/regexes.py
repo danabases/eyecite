@@ -303,7 +303,8 @@ POST_FULL_CITATION_REGEX = rf"""
             # pin cite with comma and extra:
             {PIN_CITE_REGEX}?
             ,?\ ?
-            (?P<extra>[^(;]*)
+            # stop at the first paren or bracket that holds a date:
+            (?P<extra>[^(;]*?)
         )
         # content within court+date paren:
         [\(\[] # opening paren or bracket
@@ -312,7 +313,8 @@ POST_FULL_CITATION_REGEX = rf"""
                 (?P<court>[^()]*?) # treat anything before date as court
                 (?= # lookahead to stop when we see a month or year
                     \s+{MONTH_REGEX} |
-                    \s+{YEAR_REGEX}
+                    \s+{YEAR_REGEX} |
+                    (?<=\.){YEAR_REGEX} # no space, like "(D.S.C.1974)"
                 )
             )?
             \ ?
@@ -327,6 +329,15 @@ POST_FULL_CITATION_REGEX = rf"""
         {PIN_CITE_REGEX}
     )
 """
+
+# Text between a citation and the next court+date paren is normally only a
+# parallel citation or a pin cite, like ", 2 S. Ct. 2, 6-7 and n. 10 ". Other
+# lowercase words, or the "v." or "In re" of a case name, show that the paren
+# belongs to something else.
+UNRELATED_EXTRA_REGEX = (
+    r"\b(?:vs?|re|"
+    r"(?!(?:and|note|notes|page|pages|slip|through)\b)[a-z]{3,})\b"
+)
 
 # These full case citations usually appear after the same full case citation
 # has appeared at least once.

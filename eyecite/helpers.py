@@ -27,12 +27,14 @@ from eyecite.models import (
     Tokens,
 )
 from eyecite.regexes import (
+    PIN_CITE_REGEX,
     POST_FULL_CITATION_REGEX,
     POST_JOURNAL_CITATION_REGEX,
     POST_LAW_CITATION_REGEX,
     POST_SHORT_CITATION_REGEX,
     PRE_FULL_CITATION_REGEX,
     STOP_WORD_REGEX,
+    UNRELATED_EXTRA_REGEX,
     YEAR_REGEX,
 )
 
@@ -106,6 +108,11 @@ def add_post_citation(citation: CaseCitation, words: Tokens) -> None:
         citation.index + 1,
         POST_FULL_CITATION_REGEX,
     )
+    if m and m["extra"] and re.search(UNRELATED_EXTRA_REGEX, m["extra"]):
+        # The court and date belong to a later citation or sentence. Keep
+        # only the pin cite.
+        add_pin_cite_only(citation, words)
+        return
     if not m:
         return
 
@@ -133,6 +140,18 @@ def add_post_citation(citation: CaseCitation, words: Tokens) -> None:
         citation.year = get_year(m["year"])
     if m["court"]:
         citation.metadata.court = get_court_by_paren(m["court"])
+
+
+def add_pin_cite_only(citation: CaseCitation, words: Tokens) -> None:
+    """Add the pin cite after a citation that has no court and date."""
+    m = match_on_tokens(words, citation.index + 1, PIN_CITE_REGEX)
+    if not m:
+        return
+    citation.full_span_end = citation.span()[1] + m.end()
+    citation.metadata.pin_cite = clean_pin_cite(m["pin_cite"]) or None
+    citation.metadata.pin_cite_span_end = citation.span()[1] + len(
+        m["pin_cite"]
+    )
 
 
 def find_case_name(
@@ -227,10 +246,11 @@ def _scan_for_case_boundaries(
 
         # Handle year before citation
         if re.match(r"\(\d{4}\)", word_str):
-            if state["v_token"] is not None:
+            if state["v_token"] is not None or word_str[6:] not in ("", ","):
                 # A year found after the v_token must belong to an earlier
                 # citation, unrelated to the one that is already completed
-                # in this iteration.
+                # in this iteration. So must a year that ends a sentence or
+                # clause, like "(2016)." or "(2021);".
                 state["start_index"] = index + 2
                 state["candidate_case_name"] = _extract_text(
                     words, state["start_index"], state["title_starting_index"]

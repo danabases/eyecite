@@ -675,8 +675,8 @@ class FindTest(TestCase):
                             metadata={'defendant': 'Foo', 'pin_cite': '347-348'})]),
             # Test U.S. as plaintiff with reference citations
             ('U.S. v. Boch Oldsmobile, Inc., 909 F.2d 657, 660 (1st Cir.1990); Piper Aircraft, 454 U.S. at 241',
-             [case_citation(page='657', reporter="F.2d", volume="909",
-                            metadata={'plaintiff': 'U.S.', 'defendant': 'Boch Oldsmobile, Inc.', 'pin_cite': '660'}),
+             [case_citation(page='657', reporter="F.2d", volume="909", year=1990,
+                            metadata={'plaintiff': 'U.S.', 'defendant': 'Boch Oldsmobile, Inc.', 'pin_cite': '660', 'court': 'ca1'}),
               case_citation(volume="454", page='241', reporter_found='U.S.', short=True,
                             metadata={'antecedent_guess': 'Piper Aircraft', 'court': "scotus", 'pin_cite': "241"})]),
             # Test reference citation after an id citation
@@ -2016,9 +2016,11 @@ class FindTest(TestCase):
                         reporter="A.D.2d",
                         page="215",
                         short=False,
+                        year=1957,
                         metadata={
                             "plaintiff": None,
                             "defendant": "Spellman",
+                            "court": "nyappdiv",
                         },
                     )
                 ],
@@ -2127,6 +2129,7 @@ class FindTest(TestCase):
                         page="786",
                         volume="686",
                         reporter="SE2d",
+                        year=2009,
                         metadata={
                             "plaintiff": "Harper",
                             "defendant": "State",
@@ -2161,9 +2164,11 @@ class FindTest(TestCase):
                         volume="676",
                         reporter="P.2d",
                         short=False,
+                        year=1984,
                         metadata={
                             "plaintiff": "Loup-Miller Const. Co.",
                             "defendant": "City and County of Denver",
+                            "court": "colo",
                         },
                     ),
                     case_citation(
@@ -2295,3 +2300,55 @@ class FindTest(TestCase):
                 self.assertEqual(cite.year, year)
                 self.assertEqual(cite.metadata.court, court)
                 self.assertEqual(text[slice(*cite.full_span())], full)
+
+    def test_year_comes_from_the_citation_itself(self):
+        """A citation must not take the year or court of a neighbor."""
+        cases = [
+            # neither citation has a name, so nothing shows they are parallel
+            (
+                "249 N.J. 5 (2021); see 242 N.J. 522 (2020).",
+                [2021, 2020],
+            ),
+            # the first citation has no year
+            (
+                "Smith v. Jones, 347 U.S. 999. "
+                "Brown v. Board, 900 F.3d 1 (5th Cir. 2019).",
+                [None, 2019],
+            ),
+            (
+                "Smith v. Jones, 347 U.S. 999, 1001. The court then held "
+                "that the claim was late (2019).",
+                [None],
+            ),
+            # a year in brackets, followed by other brackets
+            (
+                "Foo v Bar, 33 NY3d 44, 50 [2019] [brackets omitted], "
+                "quoting Doe v Roe, 2 NY3d 207, 211 [2004]",
+                [2019, 2004],
+            ),
+            # a year that ends the sentence before
+            ("Rule 15.7512 (2016). 847 F.3d 103 (3d Cir. 2017).", [2017]),
+            # no space before the year
+            ("Foo v. Bar, 397 F. Supp. 1146 (D.S.C.1974).", [1974]),
+            # real parallel citations still share the year
+            (
+                "Foo v. Bar, 1 U.S. 1, 4 and n.5, 2 S. Ct. 2, 6-7 (1990).",
+                [1990, 1990],
+            ),
+            (
+                "People v. Smith (2015) 61 Cal.4th 18, 187 Cal.Rptr.3d 1.",
+                [2015, 2015],
+            ),
+        ]
+        for text, years in cases:
+            with self.subTest(text=text):
+                cites = [
+                    c
+                    for c in get_citations(text)
+                    if isinstance(c, FullCaseCitation)
+                ]
+                self.assertEqual([c.year for c in cites], years)
+        cite = get_citations(cases[1][0])[0]
+        self.assertEqual(cite.metadata.court, "scotus")
+        cite = get_citations(cases[2][0])[0]
+        self.assertEqual(cite.metadata.pin_cite, "1001")
