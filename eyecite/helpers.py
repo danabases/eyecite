@@ -47,6 +47,11 @@ BACKWARD_SEEK = 28  # Median case name length in the CL db is 28 (2016-02-26)
 # call to prepare the text to be matched.
 MAX_MATCH_CHARS = 300
 
+# Maximum characters to read for a parenthetical. It is read to its closing
+# paren, however many tokens and nested parens it holds, so it may be longer
+# than MAX_MATCH_CHARS. If no closing paren is found, there is no parenthetical.
+MAX_PARENTHETICAL_CHARS = 3000
+
 
 def get_court_by_paren(paren_string: str) -> str | None:
     """Takes the citation string, usually something like "2d Cir", and maps
@@ -124,15 +129,11 @@ def add_post_citation(citation: CaseCitation, words: Tokens) -> None:
         )
 
     citation.metadata.extra = (m["extra"] or "").strip() or None
-    citation.metadata.parenthetical = process_parenthetical(m["parenthetical"])
-
-    if (
-        citation.full_span_end
-        and m["parenthetical"] is not None
-        and isinstance(citation.metadata.parenthetical, str)
-    ) and len(m["parenthetical"]) > len(citation.metadata.parenthetical):
-        offset = len(m["parenthetical"]) - len(citation.metadata.parenthetical)
-        citation.full_span_end = citation.full_span_end - offset
+    if m["year"]:
+        citation.metadata.parenthetical, end = extract_parenthetical(
+            m, words, citation.index + 1
+        )
+        citation.full_span_end = citation.span()[1] + end
     citation.metadata.year = m["year"]
     citation.metadata.month = m["month"]
     citation.metadata.day = m["day"]
@@ -923,7 +924,8 @@ def add_pre_citation(citation: FullCaseCitation, document: Document) -> None:
             end - start
         )
 
-    citation.metadata.pin_cite = clean_pin_cite(m["pin_cite"]) or None
+        citation.metadata.pin_cite = clean_pin_cite(m["pin_cite"]) or None
+
     citation.metadata.antecedent_guess = m["antecedent"]
     match_length = m.span()[1] - m.span()[0]
     citation.full_span_start = citation.span()[0] - match_length
@@ -937,12 +939,14 @@ def add_law_metadata(citation: FullLawCitation, words: Tokens) -> None:
     if not m:
         return
 
-    citation.full_span_end = citation.span()[1] + m.end()
+    citation.metadata.parenthetical, end = extract_parenthetical(
+        m, words, citation.index + 1
+    )
+    citation.full_span_end = citation.span()[1] + end
     citation.metadata.pin_cite = clean_pin_cite(m["pin_cite"]) or None
     citation.metadata.publisher = m["publisher"]
     citation.metadata.day = m["day"]
     citation.metadata.month = m["month"]
-    citation.metadata.parenthetical = process_parenthetical(m["parenthetical"])
     citation.metadata.year = m["year"]
     if m["year"]:
         citation.year = get_year(m["year"])
@@ -959,9 +963,11 @@ def add_journal_metadata(citation: FullJournalCitation, words: Tokens) -> None:
     if not m:
         return
 
-    citation.full_span_end = citation.span()[1] + m.end()
+    citation.metadata.parenthetical, end = extract_parenthetical(
+        m, words, citation.index + 1
+    )
+    citation.full_span_end = citation.span()[1] + end
     citation.metadata.pin_cite = clean_pin_cite(m["pin_cite"]) or None
-    citation.metadata.parenthetical = process_parenthetical(m["parenthetical"])
     citation.metadata.year = m["year"]
     if m["year"]:
         citation.year = get_year(m["year"])
@@ -972,6 +978,75 @@ def clean_pin_cite(pin_cite: str | None) -> str | None:
     if pin_cite is None:
         return pin_cite
     return pin_cite.strip(", ")
+
+
+def extract_parenthetical(
+    m: Any, words: Tokens, start_index: int, prefix: str = ""
+) -> tuple[str | None, int]:
+    """Read the parenthetical that belongs to a match of one of the
+    POST_*_CITATION_REGEX patterns, up to its own closing paren.
+
+    The match itself may hold only part of it: the matched text ends after
+    MAX_MATCH_CHARS or, with strings_only, at the next token, such as a
+    citation or a section sign.
+
+    Args:
+        m: The match returned by match_on_tokens
+        words: The tokens of the document
+        start_index: The start index that was passed to match_on_tokens
+        prefix: The prefix that was passed to match_on_tokens
+
+    Returns: The parenthetical, if any, and the end of the match including
+        that parenthetical, as an offset from the token at start_index
+    """
+    if m["parenthetical"] is not None:
+        # the match ends with the paren, so go back to where it opens
+        start = m.start("parenthetical") - 1 - len(prefix)
+        end = start
+    else:
+        start = end = m.end() - len(prefix)
+
+    parts: list[str] = []  # the text of the parenthetical
+    position = 0  # offset of the current token
+    depth = 0
+    for index in range(start_index, len(words)):
+        token = words[index]
+        if isinstance(token, ParagraphToken):
+            break
+        token_text = str(token)
+        token_start = position
+        position += len(token_text)
+        if position <= start:
+            continue
+
+        # where to continue reading within this token
+        offset = max(start - token_start, 0)
+        if depth == 0:
+            while offset < len(token_text) and token_text[offset] == " ":
+                offset += 1
+            if offset == len(token_text):
+                continue
+            if token_text[offset] != "(":
+                break
+            offset += 1
+            depth = 1
+
+        if "(" in token_text or ")" in token_text:
+            for i in range(offset, len(token_text)):
+                if token_text[i] == "(":
+                    depth += 1
+                elif token_text[i] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        parts.append(token_text[offset:i])
+                        return (
+                            process_parenthetical("".join(parts)),
+                            token_start + i + 1,
+                        )
+        parts.append(token_text[offset:])
+        if position - start > MAX_PARENTHETICAL_CHARS:
+            break
+    return None, end
 
 
 def process_parenthetical(
@@ -1020,7 +1095,7 @@ def extract_pin_cite(
         else:
             pin_cite = None
             extra_chars = 0
-        parenthetical = process_parenthetical(m["parenthetical"])
+        parenthetical, _ = extract_parenthetical(m, words, index + 1, prefix)
         return (
             pin_cite,
             from_token.end + extra_chars - len(prefix),
@@ -1063,9 +1138,13 @@ def match_on_tokens(
         token = words[index]
 
         # check for stop token
-        is_parenthetical_stop_word = isinstance(token, StopWordToken) and str(
-            token
-        ).startswith("(")
+        # Looking forward, one like "(quoting" opens a parenthetical. Looking
+        # backward, it is not part of a name.
+        is_parenthetical_stop_word = (
+            forward
+            and isinstance(token, StopWordToken)
+            and str(token).startswith("(")
+        )
 
         if (
             strings_only

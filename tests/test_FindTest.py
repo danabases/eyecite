@@ -2375,3 +2375,61 @@ class FindTest(TestCase):
             [(c.metadata.plaintiff, c.metadata.defendant) for c in cites],
             [("Foo", "Bar"), ("Foo", "Bar")],
         )
+
+    def test_parenthetical_is_read_to_its_closing_paren(self):
+        """A parenthetical may hold section signs, citations and nested
+        parens, and may be longer than MAX_MATCH_CHARS."""
+        long_text = "holding that " + "the rule applies and " * 40 + "ends"
+        cases = [
+            (
+                "Id. at 16 (quoting Restatement (Second) of Agency § 221).",
+                "quoting Restatement (Second) of Agency § 221",
+            ),
+            (
+                "Id. at 6 (quoting Doe v. Roe, 90 F.3d 10, 12 (2d Cir. 1995)).",
+                "quoting Doe v. Roe, 90 F.3d 10, 12 (2d Cir. 1995)",
+            ),
+            (
+                "Foo, 1 U.S., at 3 (citing 18 U.S.C. § 922(g)(1)) (dissent).",
+                "citing 18 U.S.C. § 922(g)(1)",
+            ),
+            (
+                "Foo v. Bar, 90 F.3d 5 (2d Cir. 1990) (holding that "
+                "§ 922(g)(1) is valid (citing 5 U.S. 5)). Next (x).",
+                "holding that § 922(g)(1) is valid (citing 5 U.S. 5)",
+            ),
+            (
+                f"Foo v. Bar, 90 F.3d 5 (2d Cir. 1990) ({long_text}).",
+                long_text,
+            ),
+            (
+                "42 U.S.C. § 1983 (2000) (quoting 90 F.3d 5 (2d Cir. 1990)).",
+                "quoting 90 F.3d 5 (2d Cir. 1990)",
+            ),
+            # without a closing paren there is no parenthetical
+            ("Foo v. Bar, 90 F.3d 5 (2d Cir. 1990) (holding (x) and", None),
+            ("Id. at 16 (quoting Restatement (Second) of Agency", None),
+        ]
+        for text, parenthetical in cases:
+            with self.subTest(text=text):
+                cite = get_citations(text)[0]
+                self.assertEqual(cite.metadata.parenthetical, parenthetical)
+        # the full span ends at the closing paren
+        text = cases[3][0]
+        start, end = get_citations(text)[0].full_span()
+        self.assertEqual(text[start:end], text.removesuffix(". Next (x)."))
+
+    def test_stop_word_in_a_paren_is_not_an_antecedent(self):
+        for text in ("(see supra ¶ 34)", "(citing supra ¶ 34)"):
+            with self.subTest(text=text):
+                cite = get_citations(text)[0]
+                self.assertIsNone(cite.metadata.antecedent_guess)
+
+    def test_pin_cite_is_kept_if_the_name_is_out_of_reach(self):
+        """add_pre_citation must not remove a pin cite found after the
+        citation, as in text that keeps the page layout."""
+        cite = get_citations(
+            "Popowsky v. Pa. Pub. Util. \n                 "
+            "Comm’n, 706 A.2d 1197, 1201 (Pa. 1997)."
+        )[0]
+        self.assertEqual(cite.metadata.pin_cite, "1201")

@@ -19,6 +19,12 @@ Changes:
   already did for other citations.
 
 Fixes:
+- Parentheticals are read to their own closing paren. They are no longer cut
+  at a section sign, a citation or the 300-character limit, and are left out
+  if the paren never closes.
+- A stop word in a paren, like `(see supra`, is no longer read as a name.
+- A pin cite after a full citation is kept if only the last word of the case
+  name is found.
 - Case names are right in lists of citations that have no years, like
   `A v. B, 1 U.S. 1, C v. D, 2 U.S. 2`. #321
 - Full case citations no longer take the court or year of a neighboring
