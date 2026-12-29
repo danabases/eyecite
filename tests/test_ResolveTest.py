@@ -207,6 +207,17 @@ class ResolveTest(TestCase):
             (None, "Foo, supra, at 2."),
         )
 
+    def test_supra_resolution_with_apostrophes(self):
+        """Straight and curly apostrophes in a name are the same."""
+        for full in ("O'Brien", "O’Brien"):
+            for supra in ("O'Brien", "O’Brien"):
+                with self.subTest(full=full, supra=supra):
+                    self.checkResolution(
+                        (0, f"{full} v. Roe, 121 U.S. 5 (1922)."),
+                        (1, "Foo v. Bar, 1 U.S. 1 (1790)."),
+                        (0, f"{supra}, supra, at 9."),
+                    )
+
     def test_short_resolution(self):
         # Test resolving a short form citation
         self.checkResolution(
@@ -310,6 +321,49 @@ class ResolveTest(TestCase):
         self.checkResolution(
             (0, "Foo v. Bar, 1 U.S. ___"),
             (None, "Id. at 100."),
+        )
+
+    def test_id_resolution_with_star_and_paragraph_pin_cites(self):
+        """The number in a Westlaw, Lexis or neutral citation is not a first
+        page, so star pages and paragraphs are not compared with it."""
+        self.checkResolution(
+            (0, "Foo v. Bar, 2010 WL 27910 (W.D. Pa. 2010)."),
+            (0, "Id. at *3."),
+            (0, "Id. at *4 (citing the letter)."),
+            # a plain page number still doesn't fit a document number
+            (None, "Id. at 3."),
+        )
+        self.checkResolution(
+            (0, "Foo v. Bar, 2012 U.S. Dist. LEXIS 12345 (D.N.J. 2012)."),
+            (0, "Id. at *10."),
+        )
+        self.checkResolution(
+            (0, "Foo v. Bar, 2022 IL 126824, ¶ 24."),
+            (0, "Id. ¶ 25."),
+            (0, "Id. at ¶¶ 26, 28."),
+            # star pages don't fit a neutral citation
+            (None, "Id. at *3."),
+        )
+        # a citation that has such a pin cite itself accepts another one
+        self.checkResolution(
+            (0, "Foo v. Bar, 100 N.E.3d 200, ¶ 7 (Ill. App. Ct. 2018)."),
+            (0, "Id. ¶ 8."),
+            (None, "Id. at *3."),
+        )
+        # which is also needed for Pennsylvania, where current opinions have
+        # no paragraph numbers and "Id. at ¶ 4" more often means a complaint
+        self.checkResolution(
+            (0, "Foo v. Bar, 2018 PA Super 187."),
+            (None, "Id. at ¶ 4."),
+        )
+        self.checkResolution(
+            (0, "Foo v. Bar, 1999 PA Super 1, ¶ 5."),
+            (0, "Id. at ¶ 6."),
+        )
+        # otherwise they still don't fit a paged reporter
+        self.checkResolution(
+            (0, "Foo v. Bar, 1 U.S. 100."),
+            (None, "Id. at *10."),
         )
 
     def test_id_resolution_skips_parentheticals(self):

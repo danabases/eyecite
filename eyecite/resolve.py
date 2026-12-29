@@ -78,21 +78,29 @@ def resolve_full_citation(full_citation: FullCitation) -> Resource:
     return Resource(full_citation)
 
 
+def _normalize_name(name: str) -> str:
+    """Make names comparable: strip punctuation, and drop apostrophes, which
+    may be straight in one place and curly in another."""
+    return re.sub(r"['\u2018\u2019]", "", strip_punct(name))
+
+
 def _filter_by_matching_antecedent(
     resolved_full_cites: ResolvedFullCites,
     antecedent_guess: str,
 ) -> ResourceType | None:
     matches: list[ResourceType] = []
-    ag: str = strip_punct(antecedent_guess)
+    ag: str = _normalize_name(antecedent_guess)
+    if not ag:
+        return None
     for full_citation, resource in resolved_full_cites:
         if not isinstance(full_citation, FullCaseCitation):
             continue
         if (
             full_citation.metadata.defendant
-            and ag in full_citation.metadata.defendant
+            and ag in _normalize_name(full_citation.metadata.defendant)
         ) or (
             full_citation.metadata.plaintiff
-            and ag in full_citation.metadata.plaintiff
+            and ag in _normalize_name(full_citation.metadata.plaintiff)
         ):
             matches.append(resource)
 
@@ -125,6 +133,34 @@ def _filter_by_matching_plaintiff_or_defendant_or_resolved_names(
     return matches[0] if len(matches) == 1 else None
 
 
+def _accepts_unpaged_pin_cite(full_cite: FullCitation, pin_cite: str) -> bool:
+    """Return True if a pin cite that starts with "*" or "¶" fits full_cite.
+
+    The number in a Westlaw or Lexis citation is a document number, and the
+    number in a neutral citation is an opinion number. Neither is a first
+    page, so their pin cites are star pages ("at *3") or paragraphs ("¶ 12").
+    Any other citation accepts such a pin cite only if it has one itself. So
+    does a Pennsylvania neutral citation: opinions there no longer number
+    their paragraphs, and "Id. at ¶ 4" more often means a complaint.
+    """
+    m = re.match(r"(?:at )?([*¶])", pin_cite)
+    if not m or not isinstance(full_cite, FullCaseCitation):
+        return False
+    own_pin_cite = full_cite.metadata.pin_cite or ""
+    if re.match(rf"(?:at )?{re.escape(m[1])}", own_pin_cite):
+        return True
+    cite_type = (
+        full_cite.edition_guess.reporter.cite_type
+        if full_cite.edition_guess
+        else ""
+    )
+    if m[1] == "*":
+        return cite_type in ("specialty_west", "specialty_lexis")
+    return cite_type == "neutral" and not re.match(
+        r"PA\b", full_cite.corrected_reporter(), re.IGNORECASE
+    )
+
+
 def _has_invalid_pin_cite(
     full_cite: FullCitation, id_cite: IdCitation
 ) -> bool:
@@ -146,6 +182,10 @@ def _has_invalid_pin_cite(
     if not full_cite.groups.get("page", "").isdigit():
         return False
 
+    # star pages and paragraphs can't be compared with a page number
+    if _accepts_unpaged_pin_cite(full_cite, id_cite.metadata.pin_cite):
+        return False
+
     # parse full cite page
     page = int(full_cite.groups["page"])
 
@@ -153,9 +193,8 @@ def _has_invalid_pin_cite(
     m = re.match(r"(?:at )?(\d+)", id_cite.metadata.pin_cite)
     if not m:
         # If pin cite doesn't start with a digit, assume it is invalid.
-        # This is hopefully a conservative rule -- it will err for valid pin
-        # cites like "Id. at *10", but successfully filter invalid pin cites
-        # like "1 U.S. 1. ... Id. at ¶ 10".
+        # This is hopefully a conservative rule -- it filters invalid pin
+        # cites like "1 U.S. 1. ... Id. at ¶ 10".
         return True
     pin_cite = int(m[1])
 

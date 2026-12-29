@@ -19,6 +19,11 @@ Changes:
   already did for other citations.
 
 Fixes:
+- `Id.` citations with a star page (`Id. at *3`) or a paragraph (`Id. ¶ 25`)
+  now resolve to Westlaw, Lexis and neutral citations, whose number is not a
+  first page.
+- `supra` citations resolve when the name contains an apostrophe, straight or
+  curly.
 - Recognize page ranges written with an en dash (`–`, U+2013) or em dash
   (`—`, U+2014) in pin cites (such as `Id. at 217–22` or `Id. at 217—22`),
   so full, short, `Id.`, `supra`, and journal citations keep their pin cite
