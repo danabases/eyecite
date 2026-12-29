@@ -98,7 +98,7 @@ def _filter_by_matching_antecedent(
     )
     for normalize in normalizers:
         ag = normalize(antecedent_guess)
-        if not ag:
+        if not any(char.isalnum() for char in ag):
             continue
         # Remove duplicates and only accept if one candidate remains
         matches = {

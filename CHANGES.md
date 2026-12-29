@@ -19,6 +19,9 @@ Changes:
   already did for other citations.
 
 Fixes:
+- Parentheticals are read from the original text, so a name like the second
+  one in `(citing Thompson v. Thompson, 484 U.S. 174)` is kept.
+- A `supra` after punctuation only, without a name, no longer resolves.
 - `Id.` followed by a section sign, like `Id. § 103-5(f)`, no longer resolves
   to a case.
 - The court is left out if its abbreviation is the start of more than one

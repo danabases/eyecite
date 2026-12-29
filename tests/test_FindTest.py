@@ -13,6 +13,7 @@ from eyecite.helpers import filter_citations
 from eyecite.models import (
     Document,
     FullCaseCitation,
+    FullCitation,
     ReferenceCitation,
     ResourceCitation,
 )
@@ -2418,6 +2419,25 @@ class FindTest(TestCase):
         text = cases[3][0]
         start, end = get_citations(text)[0].full_span()
         self.assertEqual(text[start:end], text.removesuffix(". Next (x)."))
+
+    def test_parenthetical_keeps_every_word(self):
+        """ "Thompson, 484" can also be read as a citation to a nominative
+        reporter, but the name stays in the parenthetical."""
+        note = "citing Thompson v. Thompson, 484 U.S. 174 (1988)"
+        for text in (
+            f"Id. ({note}).",
+            f"Id. at 16 ({note}).",
+            f"Foo, supra, at 16 ({note}).",
+            f"Foo, 1 U.S., at 3 ({note}).",
+            f"Foo v. Bar, 90 F.3d 5 (2d Cir. 1990) ({note}).",
+            f"42 U.S.C. § 1983 (2000) ({note}).",
+            f"1 Minn. L. Rev. 1 (1990) ({note}).",
+        ):
+            with self.subTest(text=text):
+                cite = get_citations(text)[0]
+                self.assertEqual(cite.metadata.parenthetical, note)
+                if isinstance(cite, FullCitation):
+                    self.assertEqual(cite.full_span()[1], len(text) - 1)
 
     def test_stop_word_in_a_paren_is_not_an_antecedent(self):
         for text in ("(see supra ¶ 34)", "(citing supra ¶ 34)"):

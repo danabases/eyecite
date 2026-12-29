@@ -29,7 +29,6 @@ from eyecite.models import (
     ShortCaseCitation,
     SupraCitation,
     SupraToken,
-    Tokens,
     UnknownCitation,
 )
 from eyecite.regexes import SUPRA_ANTECEDENT_REGEX, reference_pin_cite_re
@@ -110,14 +109,14 @@ def get_citations(
         # immediately prior, but for safety we will leave that resolution up
         # to the user.
         elif token_type is IdToken:
-            citation = _extract_id_citation(document.words, i)
+            citation = _extract_id_citation(document, i)
 
         # CASE 3: Token is a "supra" reference.
         # In this case, we're not sure yet what the citation's antecedent is.
         # It could be any of the previous citations above. Thus, like an Id.
         # citation, for safety we won't resolve this reference yet.
         elif token_type is SupraToken:
-            citation = _extract_supra_citation(document.words, i)
+            citation = _extract_supra_citation(document, i)
 
         # CASE 4: Token is a section marker.
         # In this case, it's likely that this is a reference to a citation,
@@ -279,7 +278,7 @@ def _extract_shortform_citation(
 
     cite_token = cast(CitationToken, document.words[index])
     pin_cite, span_end, parenthetical = extract_pin_cite(
-        document.words, index, prefix=cite_token.groups["page"]
+        document, index, prefix=cite_token.groups["page"]
     )
     span_end = span_end if span_end else 0
     citation = ShortCaseCitation(
@@ -309,7 +308,7 @@ def _extract_shortform_citation(
 
 
 def _extract_supra_citation(
-    words: Tokens,
+    document: Document,
     index: int,
 ) -> SupraCitation:
     """Given a list of words and the index of a supra token, look before
@@ -321,7 +320,8 @@ def _extract_supra_citation(
     Supra 3: Adarand, supra, somethingelse
     Supra 4: Adrand, supra. somethingelse
     """
-    pin_cite, span_end, parenthetical = extract_pin_cite(words, index)
+    words = document.words
+    pin_cite, span_end, parenthetical = extract_pin_cite(document, index)
     antecedent_guess = None
     volume = None
     m = match_on_tokens(
@@ -356,14 +356,15 @@ def _extract_supra_citation(
 
 
 def _extract_id_citation(
-    words: Tokens,
+    document: Document,
     index: int,
 ) -> IdCitation:
     """Given a list of words and the index of an id token, gather the
     immediately succeeding tokens to construct and return an IdCitation
     object.
     """
-    pin_cite, span_end, parenthetical = extract_pin_cite(words, index)
+    words = document.words
+    pin_cite, span_end, parenthetical = extract_pin_cite(document, index)
     return IdCitation(
         cast(IdToken, words[index]),
         index,

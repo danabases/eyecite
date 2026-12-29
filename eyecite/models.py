@@ -398,7 +398,7 @@ class FullLawCitation(FullCitation):
         # pylint: disable=import-outside-toplevel
         from eyecite.helpers import add_law_metadata
 
-        add_law_metadata(self, document.words)
+        add_law_metadata(self, document)
         super().add_metadata(document)
 
     def corrected_citation_full(self):
@@ -427,7 +427,7 @@ class FullJournalCitation(FullCitation):
         # pylint: disable=import-outside-toplevel
         from eyecite.helpers import add_journal_metadata
 
-        add_journal_metadata(self, document.words)
+        add_journal_metadata(self, document)
         super().add_metadata(document)
 
     def corrected_citation_full(self):
@@ -556,7 +556,7 @@ class FullCaseCitation(CaseCitation, FullCitation):
             find_case_name_in_html,
         )
 
-        add_post_citation(self, document.words)
+        add_post_citation(self, document)
 
         if document.markup_text:
             find_case_name_in_html(self, document)

@@ -616,3 +616,12 @@ class ResolveTest(TestCase):
             (0, "ONeil, supra, at 3."),
             (1, "O'Neil, supra, at 4."),
         )
+
+    def test_supra_needs_letters_or_digits(self):
+        """Punctuation alone, as in damaged text, is not a name."""
+        for full, supra in (("O'Brien", "'"), ("A... B-- Co.", "...")):
+            with self.subTest(supra=supra):
+                self.checkResolution(
+                    (0, f"{full} v. Roe, 121 U.S. 5 (1922)."),
+                    (None, f"{supra}, supra, at 9."),
+                )
