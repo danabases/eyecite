@@ -593,3 +593,26 @@ class ResolveTest(TestCase):
             # resolved
         ):
             self.checkReferenceResolution(*test_tuple)
+
+    def test_id_with_a_section_is_not_a_case(self):
+        for text, resolved in (
+            ("Foo v. Bar, 2022 IL 127907. Id. ¶ 20.", True),
+            ("Foo v. Bar, 2022 IL 127907. Id. § 103-5(f).", False),
+            ("Foo v. Bar, 1 U.S. 1 (1990). Id. at § 5.", False),
+            ("42 U.S.C. § 1983. Id. § 1985.", True),
+        ):
+            with self.subTest(text=text):
+                citations = get_citations(text)
+                resolutions = resolve_citations(citations)
+                self.assertEqual(
+                    any(citations[1] in v for v in resolutions.values()),
+                    resolved,
+                )
+
+    def test_supra_prefers_the_same_spelling(self):
+        self.checkResolution(
+            (0, "ONeil v. Bar, 1 U.S. 1 (1990)."),
+            (1, "O'Neil v. Fox, 2 U.S. 2 (1991)."),
+            (0, "ONeil, supra, at 3."),
+            (1, "O'Neil, supra, at 4."),
+        )

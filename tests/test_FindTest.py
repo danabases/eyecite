@@ -2433,3 +2433,45 @@ class FindTest(TestCase):
             "Comm’n, 706 A.2d 1197, 1201 (Pa. 1997)."
         )[0]
         self.assertEqual(cite.metadata.pin_cite, "1201")
+
+    def test_words_that_belong_to_a_pin_cite(self):
+        """Words like "passim" do not separate a citation from its date."""
+        for extra in (", 30 & accompanying text", " passim", ", 30 and n.4"):
+            with self.subTest(extra=extra):
+                cite = get_citations(
+                    f"Baker v. Fox, 50 F.3d 20{extra} (4th Cir. 2012)."
+                )[0]
+                self.assertEqual(cite.metadata.year, "2012")
+                self.assertEqual(cite.metadata.court, "ca4")
+
+    def test_ambiguous_court_is_left_out(self):
+        """ "Sup Ct" is the start of several courts in courts-db."""
+        cite = get_citations("Sutton v Butler, 74 Misc 251 [Sup Ct 1911].")[0]
+        self.assertEqual(cite.metadata.year, "1911")
+        self.assertIsNone(cite.metadata.court)
+        # one possible court is enough
+        cite = get_citations("Foo v. Bar, 1 A.3d 1 (Pa. Super. 2010).")[0]
+        self.assertEqual(cite.metadata.court, "pasuperct")
+
+    def test_parenthetical_limit(self):
+        """The limit holds however the text is split into tokens."""
+        for text in ("x" * 3500, "x " * 1750):
+            with self.subTest(text=text[:3]):
+                cite = get_citations(
+                    f"Foo v. Bar, 90 F.3d 5 (2d Cir. 1990) (holding {text})."
+                )[0]
+                self.assertIsNone(cite.metadata.parenthetical)
+
+    def test_reference_citation_in_a_parenthetical(self):
+        for words in (1, 18):
+            with self.subTest(words=words):
+                cites = get_citations(
+                    "Baxter v. James, 10 U.S. 20 (1801). "
+                    "Gray v. Reed, 11 U.S. 21 (1802) (holding "
+                    + "the claim was raised " * words
+                    + "as in Baxter at 24)."
+                )
+                self.assertEqual(
+                    [type(cite) for cite in cites],
+                    [FullCaseCitation, FullCaseCitation, ReferenceCitation],
+                )

@@ -90,25 +90,32 @@ def _filter_by_matching_antecedent(
     resolved_full_cites: ResolvedFullCites,
     antecedent_guess: str,
 ) -> ResourceType | None:
-    matches: list[ResourceType] = []
-    ag: str = _normalize_name(antecedent_guess)
-    if not ag:
-        return None
-    for full_citation, resource in resolved_full_cites:
-        if not isinstance(full_citation, FullCaseCitation):
+    # Prefer a name that is spelled the same way. Only if there is none, ignore
+    # punctuation, so that "O'Neil" and "ONeil" can be told apart.
+    normalizers: tuple[Callable[[str], str], ...] = (
+        str.strip,
+        _normalize_name,
+    )
+    for normalize in normalizers:
+        ag = normalize(antecedent_guess)
+        if not ag:
             continue
-        if (
-            full_citation.metadata.defendant
-            and ag in _normalize_name(full_citation.metadata.defendant)
-        ) or (
-            full_citation.metadata.plaintiff
-            and ag in _normalize_name(full_citation.metadata.plaintiff)
-        ):
-            matches.append(resource)
-
-    # Remove duplicates and only accept if one candidate remains
-    matches = list(set(matches))
-    return matches[0] if len(matches) == 1 else None
+        # Remove duplicates and only accept if one candidate remains
+        matches = {
+            resource
+            for full_citation, resource in resolved_full_cites
+            if isinstance(full_citation, FullCaseCitation)
+            and any(
+                name and ag in normalize(name)
+                for name in (
+                    full_citation.metadata.defendant,
+                    full_citation.metadata.plaintiff,
+                )
+            )
+        }
+        if matches:
+            return matches.pop() if len(matches) == 1 else None
+    return None
 
 
 def _filter_by_matching_plaintiff_or_defendant_or_resolved_names(
@@ -163,6 +170,19 @@ def _accepts_unpaged_pin_cite(full_cite: FullCitation, pin_cite: str) -> bool:
     )
 
 
+def _is_followed_by_section(id_cite: IdCitation) -> bool:
+    """Return True if a section sign follows id_cite, like "Id. § 103-5(f)".
+
+    The sign is a token of its own, so it is not part of the pin cite."""
+    if id_cite.document is None:
+        return False
+    return bool(
+        re.compile(r",? ?(?:at )?§").match(
+            id_cite.document.plain_text, id_cite.span()[1]
+        )
+    )
+
+
 def _has_invalid_pin_cite(
     full_cite: FullCitation, id_cite: IdCitation
 ) -> bool:
@@ -172,6 +192,12 @@ def _has_invalid_pin_cite(
     if (
         type(full_cite) is FullCaseCitation
         and full_cite.groups.get("page") is None
+    ):
+        return True
+
+    # a case has no sections, so this refers to a law
+    if isinstance(full_cite, FullCaseCitation) and _is_followed_by_section(
+        id_cite
     ):
         return True
 

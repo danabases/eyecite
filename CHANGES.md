@@ -19,6 +19,11 @@ Changes:
   already did for other citations.
 
 Fixes:
+- `Id.` followed by a section sign, like `Id. § 103-5(f)`, no longer resolves
+  to a case.
+- The court is left out if its abbreviation is the start of more than one
+  court in courts-db, like `Sup Ct` or `U.S.`.
+- Reference citations inside the parenthetical of a full citation are kept.
 - Parentheticals are read to their own closing paren. They are no longer cut
   at a section sign, a citation or the 300-character limit, and are left out
   if the paren never closes.

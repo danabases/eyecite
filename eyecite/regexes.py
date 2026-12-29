@@ -336,7 +336,8 @@ POST_FULL_CITATION_REGEX = rf"""
 # belongs to something else.
 UNRELATED_EXTRA_REGEX = (
     r"\b(?:vs?|re|"
-    r"(?!(?:and|note|notes|page|pages|slip|through)\b)[a-z]{3,})\b"
+    r"(?!(?:accompanying|and|footnotes?|notes?|pages?|passim|seq|slip|text|"
+    r"through)\b)[a-z]{3,})\b"
 )
 
 # These full case citations usually appear after the same full case citation

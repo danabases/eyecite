@@ -65,7 +65,7 @@ def get_court_by_paren(paren_string: str) -> str | None:
     # internal spaces, e.g. "Pa.Super." or "SC" (South Carolina)
     court_str = re.sub(r"[^\w]", "", paren_string).lower()
 
-    court_code = None
+    court_codes = set()
     if court_str:
         for court in courts:
             s = re.sub(r"[^\w]", "", court["citation_string"]).lower()
@@ -77,11 +77,10 @@ def get_court_by_paren(paren_string: str) -> str | None:
             # If no exact match, try to record a startswith match for possible
             # eventual return
             if s.startswith(court_str):
-                court_code = court["id"]
+                court_codes.add(str(court["id"]))
 
-        return court_code
-
-    return court_code
+    # "Sup Ct" is the start of several courts, so it doesn't identify one
+    return court_codes.pop() if len(court_codes) == 1 else None
 
 
 # Highest valid year is this year + 1 because courts in December sometimes
@@ -1013,9 +1012,9 @@ def extract_parenthetical(
         token = words[index]
         if isinstance(token, ParagraphToken):
             break
-        token_text = str(token)
         token_start = position
-        position += len(token_text)
+        token_text = str(token)[: start + MAX_PARENTHETICAL_CHARS - position]
+        position += len(str(token))
         if position <= start:
             continue
 
@@ -1233,18 +1232,19 @@ def filter_citations(citations: list[_SomeCitationT]) -> list[_SomeCitationT]:
                 filtered_citations.pop(-1)
                 filtered_citations.append(citation)
                 continue
+
+            # A citation in a paren would also overlap and should be kept.
+            paren = last_citation.metadata.parenthetical
+            if paren and citation.matched_text() in paren:
+                filtered_citations.append(citation)
+                continue
+
             if isinstance(citation, ReferenceCitation):
                 continue
 
             if isinstance(citation, SupraCitation) and isinstance(
                 last_citation, ShortCaseCitation
             ):
-                continue
-
-            # A citation in a paren would also overlap and should be kept.
-            paren = last_citation.metadata.parenthetical
-            if paren and citation.matched_text() in paren:
-                filtered_citations.append(citation)
                 continue
 
             # Known overlap case are parallel full citations
