@@ -2352,3 +2352,26 @@ class FindTest(TestCase):
         self.assertEqual(cite.metadata.court, "scotus")
         cite = get_citations(cases[2][0])[0]
         self.assertEqual(cite.metadata.pin_cite, "1001")
+
+    def test_names_in_a_list_without_years(self):
+        """The search for a case name must not run past an earlier citation,
+        even if no year or stop word separates them. #321"""
+        cites = get_citations(
+            "West v. Atkins, 487 U.S. 42, 54-58, Polk Cty. v. Dodson, "
+            "454 U.S. 312, and Monell v. Department of Soc. Servs., "
+            "436 U.S. 658"
+        )
+        self.assertEqual(
+            [(c.metadata.plaintiff, c.metadata.defendant) for c in cites],
+            [
+                ("West", "Atkins"),
+                ("Polk Cty.", "Dodson"),
+                ("Monell", "Department of Soc. Servs."),
+            ],
+        )
+        # parallel citations still share the name
+        cites = get_citations("Foo v. Bar, 1 U.S. 1, 2 S. Ct. 2, 6-7 (1990).")
+        self.assertEqual(
+            [(c.metadata.plaintiff, c.metadata.defendant) for c in cites],
+            [("Foo", "Bar"), ("Foo", "Bar")],
+        )

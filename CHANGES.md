@@ -19,6 +19,8 @@ Changes:
   already did for other citations.
 
 Fixes:
+- Case names are right in lists of citations that have no years, like
+  `A v. B, 1 U.S. 1, C v. D, 2 U.S. 2`. #321
 - Full case citations no longer take the court or year of a neighboring
   citation or sentence. Years in brackets stop at the first bracket, and a
   court and year without a space between them, like `(D.S.C.1974)`, are read.

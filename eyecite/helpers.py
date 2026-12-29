@@ -229,6 +229,21 @@ def _scan_for_case_boundaries(
 
         # Handle citation tokens - just adjust the title boundary
         if isinstance(word, CitationToken):
+            if state["v_token"] is not None:
+                # A citation found before the v_token belongs to an earlier
+                # case, like the first one in "A v. B, 1 U.S. 1, C v. D,
+                # 2 U.S. 2". Start after it and its pin cite.
+                start = index + 1
+                while re.fullmatch(
+                    r"[\s,.]*|and|at|(?:nn?\.)?[*¶\d][\d\-–—]*,",
+                    str(words[start]),
+                ):
+                    start += 1
+                state["start_index"] = start
+                state["candidate_case_name"] = _extract_text(
+                    words, start, state["title_starting_index"]
+                )
+                break
             state["title_starting_index"] = index - 1
             continue
 
