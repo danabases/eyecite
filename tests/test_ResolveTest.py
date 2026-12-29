@@ -486,6 +486,30 @@ class ResolveTest(TestCase):
             },
         )
 
+    def test_id_resolution_skips_parentheticals_with_adverbs(self):
+        """An ordinal or adverb may come before "quoting" or "citing"."""
+        for opening in (
+            "first quoting",
+            "internally quoting",
+            "in turn citing",
+            "then also citing",
+        ):
+            with self.subTest(opening=opening):
+                resolutions = resolve_citations(
+                    get_citations(
+                        "Foo v. Bar, 100 F.3d 200 (2d Cir. 1996) "
+                        f"({opening} Doe v. Roe, 90 F.3d 10 (2d Cir. 1995)). "
+                        "Id. at 206."
+                    )
+                )
+                self.assertEqual(
+                    {
+                        k.citation.matched_text(): len(v)
+                        for k, v in resolutions.items()
+                    },
+                    {"100 F.3d 200": 2, "90 F.3d 10": 1},
+                )
+
     def test_resolve_citations_accepts_iterables(self):
         """resolve_citations() reads its input twice, so a one-shot iterable
         such as a generator must work the same as a list."""

@@ -30,9 +30,11 @@ MAX_OPINION_PAGE_COUNT = 150
 # "(citing ...)", "(quoting ...)", or "(holding that ...)". This tells them
 # apart from parenthesized citation sentences like "(See 1 U.S. 1.)". Words
 # ending in -ing that act as prepositions, as in "(according to ...)", don't
-# count:
+# count. An ordinal or an adverb may come first, as in "(first quoting ...)"
+# or "(internally quoting ...)":
 EXPLANATORY_PARENTHETICAL_REGEX = re.compile(
-    r"\s*(?!(?:during|including|according|regarding|concerning"
+    r"\s*(?:(?:first|second|third|then|also|again|in turn|[a-z]+ly),?\s+)*"
+    r"(?!(?:during|including|according|regarding|concerning"
     r"|notwithstanding)\b)[a-z]+ing\b"
 )
 # An explanatory parenthetical must also directly follow a citation: only a

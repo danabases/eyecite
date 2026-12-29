@@ -19,6 +19,8 @@ Changes:
   already did for other citations.
 
 Fixes:
+- `Id.` citations also skip citations inside parentheticals that open with an
+  ordinal or adverb, like `(first quoting ...)`.
 - `Id.` citations with a star page (`Id. at *3`) or a paragraph (`Id. ¶ 25`)
   now resolve to Westlaw, Lexis and neutral citations, whose number is not a
   first page.
